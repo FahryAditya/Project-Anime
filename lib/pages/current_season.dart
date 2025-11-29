@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../theme.dart';
 import '../api_anillist.dart';
 import '../models/anime.dart';
-import '../widgets/animated_poster_card.dart';
 import '../widgets/shimmer_loading.dart';
 import 'detail_page.dart';
 
@@ -43,11 +42,13 @@ class _CurrentSeasonPageState extends State<CurrentSeasonPage> {
   Future<void> _loadSeasonAnime() async {
     setState(() => _isLoading = true);
 
+    // Delay 5 detik untuk loading
+    await Future.delayed(const Duration(seconds: 5));
+
     try {
       final data = await AniListAPI.getTrendingAnime(perPage: 50);
       final animes = data.map((e) => Anime.fromJson(e)).toList();
       
-      // Filter by current season
       final seasonAnimes = animes.where((anime) {
         return anime.season == _currentSeason && 
                anime.seasonYear == _currentYear &&
@@ -64,10 +65,7 @@ class _CurrentSeasonPageState extends State<CurrentSeasonPage> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading season: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -78,141 +76,109 @@ class _CurrentSeasonPageState extends State<CurrentSeasonPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text('$_currentSeason $_currentYear'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.info_outline),
-            onPressed: () {
-              showDialog(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Current Season'),
-                  content: Text(
-                    'Showing anime from $_currentSeason $_currentYear that are currently airing or upcoming.',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('OK'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ],
       ),
       body: _isLoading
           ? const ShimmerGrid(itemCount: 12)
           : _animes.isEmpty
-              ? _buildEmptyState()
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.calendar_today_outlined, size: 64, color: AppTheme.textSecondary),
+                      const SizedBox(height: 16),
+                      const Text('No anime this season'),
+                    ],
+                  ),
+                )
               : RefreshIndicator(
                   onRefresh: _loadSeasonAnime,
-                  child: AnimationLimiter(
-                    child: GridView.builder(
-                      padding: const EdgeInsets.all(12),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        childAspectRatio: 3 / 4.8,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                      ),
-                      itemCount: _animes.length,
-                      itemBuilder: (context, index) {
-                        final anime = _animes[index];
-                        
-                        return AnimationConfiguration.staggeredGrid(
-                          position: index,
-                          duration: const Duration(milliseconds: 375),
-                          columnCount: 3,
-                          child: SlideAnimation(
-                            verticalOffset: 50.0,
-                            child: FadeInAnimation(
-                              child: AnimatedPosterCard(
-                                imageUrl: anime.coverImage,
-                                title: anime.titleEnglish ?? anime.titleRomaji,
-                                score: anime.score?.toDouble(),
-                                heroTag: 'season_${anime.id}',
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => DetailPage(animeId: anime.id),
-                                    ),
-                                  );
-                                },
-                                badge: anime.status == 'RELEASING'
-                                    ? Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red,
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: const Text(
-                                          'AIRING',
-                                          style: TextStyle(
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      )
-                                    : Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.blue,
-                                          borderRadius: BorderRadius.circular(4),
-                                        ),
-                                        child: const Text(
-                                          'UPCOMING',
-                                          style: TextStyle(
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                width: double.infinity,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+                  child: GridView.builder(
+                    padding: const EdgeInsets.all(12),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 0.55,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
                     ),
+                    itemCount: _animes.length,
+                    itemBuilder: (context, index) {
+                      return _buildAnimeCard(_animes[index]);
+                    },
                   ),
                 ),
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
+  Widget _buildAnimeCard(Anime anime) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => DetailPage(animeId: anime.id))),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.calendar_today_outlined,
-            size: 80,
-            color: AppTheme.textSecondary.withOpacity(0.5),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'No anime this season',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: anime.coverImage,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.card,
+                      child: const Icon(Icons.broken_image, color: Colors.grey),
+                    ),
+                  ),
+                  if (anime.score != null)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.8),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star, size: 10, color: Colors.amber),
+                            const SizedBox(width: 2),
+                            Text(
+                              (anime.score! / 10).toStringAsFixed(1),
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: anime.status == 'RELEASING' ? Colors.red : Colors.blue,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        anime.status == 'RELEASING' ? 'AIRING' : 'UPCOMING',
+                        style: const TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Check back later for new releases',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppTheme.textSecondary,
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              anime.titleEnglish ?? anime.titleRomaji,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2),
             ),
           ),
         ],

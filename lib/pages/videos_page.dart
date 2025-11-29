@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:youtube_player_flutter/youtube_player_flutter.dart';
-import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../api_anillist.dart';
 import '../models/anime.dart';
@@ -13,7 +12,8 @@ class VideosPage extends StatefulWidget {
   State<VideosPage> createState() => _VideosPageState();
 }
 
-class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMixin {
+class _VideosPageState extends State<VideosPage>
+    with AutomaticKeepAliveClientMixin {
   List<Anime> _animesWithTrailers = [];
   bool _isLoading = true;
 
@@ -32,9 +32,12 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
     try {
       final data = await AniListAPI.getTrendingAnime(perPage: 50);
       final animes = data.map((e) => Anime.fromJson(e)).toList();
-      
+
+      // Filter: Anime dengan trailer DAN status upcoming/airing
       final animesWithTrailers = animes.where((anime) {
-        return anime.trailerId != null && anime.trailerSite == 'youtube';
+        return anime.trailerId != null &&
+            anime.trailerSite == 'youtube' &&
+            (anime.status == 'RELEASING' || anime.status == 'NOT_YET_RELEASED');
       }).toList();
 
       if (mounted) {
@@ -47,35 +50,26 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading videos: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     }
   }
 
-  void _playVideo(String videoId, String title) {
-    final controller = YoutubePlayerController(
-      initialVideoId: videoId,
-      flags: const YoutubePlayerFlags(
-        autoPlay: true,
-        mute: false,
-        controlsVisibleAtStart: true,
-        hideControls: false,
-      ),
-    );
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => _VideoPlayerPage(
-          controller: controller,
-          title: title,
-        ),
-      ),
-    );
+  void _playVideo(String videoId, String title) async {
+    final url = Uri.parse('https://www.youtube.com/watch?v=$videoId');
+    if (await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cannot open YouTube'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -84,12 +78,22 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Anime Videos'),
+        title: const Text('Upcoming Anime Trailers'),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _animesWithTrailers.isEmpty
-              ? _buildEmptyState()
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.video_library_outlined,
+                          size: 64, color: AppTheme.textSecondary),
+                      const SizedBox(height: 16),
+                      const Text('No upcoming trailers available'),
+                    ],
+                  ),
+                )
               : RefreshIndicator(
                   onRefresh: _loadVideos,
                   child: ListView.builder(
@@ -104,59 +108,26 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.video_library_outlined,
-            size: 80,
-            color: AppTheme.textSecondary.withOpacity(0.5),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'No videos available',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Check back later for new trailers',
-            style: TextStyle(
-              fontSize: 14,
-              color: AppTheme.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildVideoCard(Anime anime) {
-    final thumbnailUrl = 'https://img.youtube.com/vi/${anime.trailerId}/maxresdefault.jpg';
+    final thumbnailUrl =
+        'https://img.youtube.com/vi/${anime.trailerId}/maxresdefault.jpg';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: AppTheme.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: AppTheme.accent.withOpacity(0.2),
-        ),
+        border: Border.all(color: AppTheme.accent.withOpacity(0.2)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
             onTap: () => _playVideo(
-              anime.trailerId!,
-              anime.titleEnglish ?? anime.titleRomaji,
-            ),
+                anime.trailerId!, anime.titleEnglish ?? anime.titleRomaji),
             child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(16)),
               child: Stack(
                 children: [
                   CachedNetworkImage(
@@ -164,11 +135,7 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                     height: 200,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      color: AppTheme.card,
-                      child: const Center(child: CircularProgressIndicator()),
-                    ),
-                    errorWidget: (context, url, error) => Container(
+                    errorWidget: (_, __, ___) => Container(
                       color: AppTheme.card,
                       height: 200,
                       child: const Icon(Icons.error, color: Colors.red),
@@ -182,7 +149,7 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Colors.black.withOpacity(0.5),
+                            Colors.black.withOpacity(0.5)
                           ],
                         ),
                       ),
@@ -203,11 +170,29 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                             ),
                           ],
                         ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          size: 40,
-                          color: Colors.white,
-                        ),
+                        child: const Icon(Icons.play_arrow_rounded,
+                            size: 40, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: anime.status == 'RELEASING'
+                            ? Colors.red
+                            : Colors.blue,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        anime.status == 'RELEASING' ? 'AIRING' : 'UPCOMING',
+                        style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white),
                       ),
                     ),
                   ),
@@ -216,9 +201,7 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                     right: 12,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
+                          horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.black.withOpacity(0.8),
                         borderRadius: BorderRadius.circular(8),
@@ -226,20 +209,14 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.video_library,
-                            size: 14,
-                            color: AppTheme.accent,
-                          ),
+                          Icon(Icons.video_library,
+                              size: 14, color: AppTheme.accent),
                           const SizedBox(width: 4),
-                          const Text(
-                            'Trailer',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
+                          const Text('Open YouTube',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white)),
                         ],
                       ),
                     ),
@@ -256,9 +233,7 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                 Text(
                   anime.titleEnglish ?? anime.titleRomaji,
                   style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                      fontSize: 16, fontWeight: FontWeight.bold),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -266,41 +241,27 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                 Row(
                   children: [
                     if (anime.score != null) ...[
-                      Icon(
-                        Icons.star,
-                        size: 16,
-                        color: Colors.amber,
-                      ),
+                      const Icon(Icons.star, size: 16, color: Colors.amber),
                       const SizedBox(width: 4),
-                      Text(
-                        '${(anime.score! / 10).toStringAsFixed(1)}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      Text('${(anime.score! / 10).toStringAsFixed(1)}',
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.bold)),
                       const SizedBox(width: 16),
                     ],
-                    if (anime.format != null) ...[
+                    if (anime.format != null)
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
+                            horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
                           color: AppTheme.accent.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: Text(
-                          anime.format!,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.accent,
-                          ),
-                        ),
+                        child: Text(anime.format!,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.accent)),
                       ),
-                    ],
                   ],
                 ),
                 if (anime.genres.isNotEmpty) ...[
@@ -311,23 +272,16 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
                     children: anime.genres.take(3).map((genre) {
                       return Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
+                            horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppTheme.card,
                           borderRadius: BorderRadius.circular(4),
                           border: Border.all(
-                            color: AppTheme.textSecondary.withOpacity(0.3),
-                          ),
+                              color: AppTheme.textSecondary.withOpacity(0.3)),
                         ),
-                        child: Text(
-                          genre,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
+                        child: Text(genre,
+                            style: TextStyle(
+                                fontSize: 10, color: AppTheme.textSecondary)),
                       );
                     }).toList(),
                   ),
@@ -336,71 +290,6 @@ class _VideosPageState extends State<VideosPage> with AutomaticKeepAliveClientMi
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _VideoPlayerPage extends StatefulWidget {
-  final YoutubePlayerController controller;
-  final String title;
-
-  const _VideoPlayerPage({
-    required this.controller,
-    required this.title,
-  });
-
-  @override
-  State<_VideoPlayerPage> createState() => _VideoPlayerPageState();
-}
-
-class _VideoPlayerPageState extends State<_VideoPlayerPage> {
-  @override
-  void initState() {
-    super.initState();
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-      DeviceOrientation.portraitUp,
-    ]);
-  }
-
-  @override
-  void dispose() {
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    widget.controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        title: Text(
-          widget.title,
-          style: const TextStyle(fontSize: 14),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      body: Center(
-        child: YoutubePlayer(
-          controller: widget.controller,
-          showVideoProgressIndicator: true,
-          progressIndicatorColor: AppTheme.accent,
-          progressColors: ProgressBarColors(
-            playedColor: AppTheme.accent,
-            handleColor: AppTheme.accent,
-          ),
-          onReady: () {
-            print('Player is ready');
-          },
-          onEnded: (data) {
-            Navigator.pop(context);
-          },
-        ),
       ),
     );
   }

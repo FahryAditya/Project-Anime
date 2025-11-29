@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
-
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../api_anillist.dart';
 import '../api_mangadex.dart';
-
 import '../models/anime.dart';
 import '../models/manga.dart';
-
 import '../widgets/animated_poster_card.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/featured_carousel.dart';
-import '../widgets/costom_navbar.dart';  // FIXED: costom_navbar → custom_navbar
-
-// PAGES
+import '../widgets/costom_navbar.dart';
 import 'anime_page.dart';
 import 'manga_page.dart';
 import 'schedule_page.dart';
 import 'detail_page.dart';
-import 'my_list_page.dart';              // FIXED PATH
+import 'my_list_page.dart';
 import 'search_page.dart';
 import 'current_season.dart';
 import 'season_archive.dart';
@@ -35,13 +31,12 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
-  
   late TabController _tabController;
-
+  
   List<Anime> _featuredAnimes = [];
   List<Anime> _trendingAnimes = [];
   List<Manga> _trendingMangas = [];
-
+  
   bool _isLoadingFeatured = true;
   bool _isLoadingAnime = true;
   bool _isLoadingManga = true;
@@ -71,11 +66,12 @@ class _HomePageState extends State<HomePage>
   Future<void> _loadFeatured() async {
     try {
       final data = await AniListAPI.getTrendingAnime(perPage: 5);
-      if (!mounted) return;
-      setState(() {
-        _featuredAnimes = data.map((e) => Anime.fromJson(e)).toList();
-        _isLoadingFeatured = false;
-      });
+      if (mounted) {
+        setState(() {
+          _featuredAnimes = data.map((e) => Anime.fromJson(e)).toList();
+          _isLoadingFeatured = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isLoadingFeatured = false);
@@ -86,11 +82,12 @@ class _HomePageState extends State<HomePage>
   Future<void> _loadTrendingAnime() async {
     try {
       final data = await AniListAPI.getTrendingAnime(perPage: 10);
-      if (!mounted) return;
-      setState(() {
-        _trendingAnimes = data.map((e) => Anime.fromJson(e)).toList();
-        _isLoadingAnime = false;
-      });
+      if (mounted) {
+        setState(() {
+          _trendingAnimes = data.map((e) => Anime.fromJson(e)).toList();
+          _isLoadingAnime = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isLoadingAnime = false);
@@ -101,11 +98,12 @@ class _HomePageState extends State<HomePage>
   Future<void> _loadTrendingManga() async {
     try {
       final data = await MangaDexAPI.getTrendingManga(limit: 10);
-      if (!mounted) return;
-      setState(() {
-        _trendingMangas = data.map((e) => Manga.fromJson(e)).toList();
-        _isLoadingManga = false;
-      });
+      if (mounted) {
+        setState(() {
+          _trendingMangas = data.map((e) => Manga.fromJson(e)).toList();
+          _isLoadingManga = false;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _isLoadingManga = false);
@@ -115,7 +113,7 @@ class _HomePageState extends State<HomePage>
 
   void _handleNavbarMenu(String menu) {
     Widget page;
-
+    
     switch (menu) {
       case 'current_season':
         page = const CurrentSeasonPage();
@@ -141,7 +139,7 @@ class _HomePageState extends State<HomePage>
 
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => page),
+      MaterialPageRoute(builder: (context) => page),
     );
   }
 
@@ -157,7 +155,7 @@ class _HomePageState extends State<HomePage>
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const SearchPage()),
+                MaterialPageRoute(builder: (context) => const SearchPage()),
               );
             },
           ),
@@ -166,8 +164,25 @@ class _HomePageState extends State<HomePage>
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const MyListsPage()),
+                MaterialPageRoute(builder: (context) => const MyListsPage()),
               );
+            },
+          ),
+          IconButton(
+            icon: Image.asset(
+              'lib/assets/github_profile.png',
+              width: 24,
+              height: 24,
+              color: Colors.white,
+              errorBuilder: (context, error, stackTrace) {
+                return const Icon(Icons.code);
+              },
+            ),
+            onPressed: () async {
+              final url = Uri.parse('https://github.com/FahryAditya');
+              if (await canLaunchUrl(url)) {
+                await launchUrl(url, mode: LaunchMode.externalApplication);
+              }
             },
           ),
         ],
@@ -213,7 +228,6 @@ class _HomePageState extends State<HomePage>
               ),
               children: [
                 const SizedBox(height: 16),
-
                 if (_isLoadingFeatured)
                   const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 16),
@@ -230,16 +244,14 @@ class _HomePageState extends State<HomePage>
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => DetailPage(animeId: id),
+                          builder: (context) => DetailPage(animeId: id),
                         ),
                       );
                     },
                   ),
-
                 const SizedBox(height: 16),
                 CustomNavbar(onMenuTap: _handleNavbarMenu),
                 const SizedBox(height: 8),
-
                 _buildSection(
                   '🔥 Trending Anime',
                   _isLoadingAnime
@@ -247,7 +259,6 @@ class _HomePageState extends State<HomePage>
                       : _buildAnimeList(),
                   onSeeAll: () => _tabController.animateTo(1),
                 ),
-
                 _buildSection(
                   '📚 Popular Manga',
                   _isLoadingManga
@@ -255,7 +266,6 @@ class _HomePageState extends State<HomePage>
                       : _buildMangaList(),
                   onSeeAll: () => _tabController.animateTo(2),
                 ),
-
                 const SizedBox(height: 32),
               ],
             ),
@@ -323,14 +333,16 @@ class _HomePageState extends State<HomePage>
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => DetailPage(animeId: anime.id),
+                    builder: (context) => DetailPage(animeId: anime.id),
                   ),
                 );
               },
               badge: anime.status == 'RELEASING'
                   ? Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.red,
                         borderRadius: BorderRadius.circular(4),

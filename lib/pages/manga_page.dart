@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../theme.dart';
 import '../api_mangadex.dart';
 import '../models/manga.dart';
-import '../widgets/animated_poster_card.dart';
 import '../widgets/shimmer_loading.dart';
+import 'manga_detail_page.dart';
 
 class MangaPage extends StatefulWidget {
   const MangaPage({super.key});
@@ -47,32 +47,19 @@ class _MangaPageState extends State<MangaPage> with AutomaticKeepAliveClientMixi
       setState(() => _showScrollToTop = false);
     }
 
-    if (_scrollController.position.pixels >= 
-        _scrollController.position.maxScrollExtent - 500) {
-      if (!_isLoading && _hasMore) {
-        _loadMangas();
-      }
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 500) {
+      if (!_isLoading && _hasMore) _loadMangas();
     }
   }
 
   Future<void> _loadMangas() async {
     if (_isLoading) return;
-
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       final data = _isSearching
-          ? await MangaDexAPI.searchManga(
-              _searchController.text,
-              limit: 20,
-              offset: _currentOffset,
-            )
-          : await MangaDexAPI.getTrendingManga(
-              limit: 20,
-              offset: _currentOffset,
-            );
+          ? await MangaDexAPI.searchManga(_searchController.text, limit: 20, offset: _currentOffset)
+          : await MangaDexAPI.getTrendingManga(limit: 20, offset: _currentOffset);
 
       final newMangas = data.map((e) => Manga.fromJson(e)).toList();
 
@@ -86,14 +73,9 @@ class _MangaPageState extends State<MangaPage> with AutomaticKeepAliveClientMixi
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading manga: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -107,14 +89,6 @@ class _MangaPageState extends State<MangaPage> with AutomaticKeepAliveClientMixi
       _hasMore = true;
     });
     _loadMangas();
-  }
-
-  void _scrollToTop() {
-    _scrollController.animateTo(
-      0,
-      duration: const Duration(milliseconds: 500),
-      curve: Curves.easeInOut,
-    );
   }
 
   @override
@@ -140,79 +114,103 @@ class _MangaPageState extends State<MangaPage> with AutomaticKeepAliveClientMixi
                       )
                     : null,
               ),
-              onChanged: (value) {
-                setState(() {});
-              },
+              onChanged: (value) => setState(() {}),
               onSubmitted: _searchManga,
             ),
           ),
           Expanded(
             child: _mangas.isEmpty && _isLoading
                 ? const ShimmerGrid(itemCount: 12)
-                : RefreshIndicator(
-                    onRefresh: () async {
-                      setState(() {
-                        _mangas.clear();
-                        _currentOffset = 0;
-                        _hasMore = true;
-                      });
-                      await _loadMangas();
-                    },
-                    child: AnimationLimiter(
-                      child: GridView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(12),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          childAspectRatio: 3 / 4.8,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
+                : _mangas.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.book_outlined, size: 64, color: AppTheme.textSecondary),
+                            const SizedBox(height: 16),
+                            const Text('No manga found'),
+                          ],
                         ),
-                        itemCount: _mangas.length + (_hasMore ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index >= _mangas.length) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          }
-
-                          final manga = _mangas[index];
-                          
-                          return AnimationConfiguration.staggeredGrid(
-                            position: index,
-                            duration: const Duration(milliseconds: 375),
-                            columnCount: 3,
-                            child: SlideAnimation(
-                              verticalOffset: 50.0,
-                              child: FadeInAnimation(
-                                child: AnimatedPosterCard(
-                                  imageUrl: manga.image,
-                                  title: manga.title,
-                                  heroTag: 'manga_${manga.id}',
-                                  onTap: () {},
-                                  width: double.infinity,
-                                ),
-                              ),
-                            ),
-                          );
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          setState(() {
+                            _mangas.clear();
+                            _currentOffset = 0;
+                            _hasMore = true;
+                          });
+                          await _loadMangas();
                         },
+                        child: GridView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.all(12),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            childAspectRatio: 0.55,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                          ),
+                          itemCount: _mangas.length + (_hasMore ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index >= _mangas.length) {
+                              return const Center(child: CircularProgressIndicator());
+                            }
+                            return _buildMangaCard(_mangas[index]);
+                          },
+                        ),
                       ),
-                    ),
-                  ),
           ),
         ],
       ),
       floatingActionButton: _showScrollToTop
           ? FloatingActionButton(
-              onPressed: _scrollToTop,
+              onPressed: () => _scrollController.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut),
               backgroundColor: AppTheme.accent,
               child: const Icon(Icons.arrow_upward, color: Colors.white),
             )
           : null,
+    );
+  }
+
+  Widget _buildMangaCard(Manga manga) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => MangaDetailPage(mangaId: manga.id),
+          ),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: CachedNetworkImage(
+                imageUrl: manga.image,
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) => Container(
+                  color: AppTheme.card,
+                  child: const Icon(Icons.broken_image, color: Colors.grey),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              manga.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

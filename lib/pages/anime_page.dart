@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../theme.dart';
 import '../api_anillist.dart';
 import '../models/anime.dart';
-import '../widgets/animated_poster_card.dart';
 import '../widgets/shimmer_loading.dart';
 import '../widgets/filter_bottom_sheet.dart';
 import 'detail_page.dart';
@@ -25,10 +25,6 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
   bool _isSearchMode = false;
   bool _showScrollToTop = false;
 
-  String? _selectedGenre;
-  String? _selectedStatus;
-  String? _selectedSort;
-
   @override
   bool get wantKeepAlive => true;
 
@@ -47,14 +43,12 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
   }
 
   void _onScroll() {
-    // Show/hide scroll to top button
     if (_scrollController.offset > 500 && !_showScrollToTop) {
       setState(() => _showScrollToTop = true);
     } else if (_scrollController.offset <= 500 && _showScrollToTop) {
       setState(() => _showScrollToTop = false);
     }
 
-    // Load more
     if (_scrollController.position.pixels >= 
         _scrollController.position.maxScrollExtent - 500) {
       if (!_isLoading && _hasMore && !_isSearchMode) {
@@ -66,15 +60,10 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
   Future<void> _loadAnimes() async {
     if (_isLoading) return;
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      final data = await AniListAPI.getPopularAnime(
-        page: _currentPage, 
-        perPage: 20,
-      );
+      final data = await AniListAPI.getPopularAnime(page: _currentPage, perPage: 20);
       final newAnimes = data.map((e) => Anime.fromJson(e)).toList();
 
       if (mounted) {
@@ -87,14 +76,9 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading anime: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -131,52 +115,12 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error searching: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Search error: $e'), backgroundColor: Colors.red),
         );
       }
     }
-  }
-
-  void _showFilterSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (context) => FilterBottomSheet(
-        selectedGenre: _selectedGenre,
-        selectedStatus: _selectedStatus,
-        selectedSort: _selectedSort,
-        onApply: (genre, status, sort) {
-          setState(() {
-            _selectedGenre = genre;
-            _selectedStatus = status;
-            _selectedSort = sort;
-          });
-          // Apply filters logic here
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Filters applied: $genre, $status, $sort'),
-              backgroundColor: AppTheme.accent,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _scrollToTop() {
-    _scrollController.animateTo(
-      0,
-      duration: const Duration(milliseconds: 500),
-      curve: Curves.easeInOut,
-    );
   }
 
   @override
@@ -187,143 +131,155 @@ class _AnimePageState extends State<AnimePage> with AutomaticKeepAliveClientMixi
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Search anime...',
-                      prefixIcon: const Icon(Icons.search, color: AppTheme.accent),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _searchController.clear();
-                                _searchAnimes('');
-                              },
-                            )
-                          : null,
-                    ),
-                    onChanged: (value) {
-                      setState(() {});
-                    },
-                    onSubmitted: _searchAnimes,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: AppTheme.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: AppTheme.accent.withOpacity(0.3),
-                    ),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(Icons.filter_list, color: AppTheme.accent),
-                    onPressed: _showFilterSheet,
-                  ),
-                ),
-              ],
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search anime...',
+                prefixIcon: const Icon(Icons.search, color: AppTheme.accent),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          _searchAnimes('');
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (value) => setState(() {}),
+              onSubmitted: _searchAnimes,
             ),
           ),
           Expanded(
             child: _animes.isEmpty && _isLoading
                 ? const ShimmerGrid(itemCount: 12)
-                : RefreshIndicator(
-                    onRefresh: () async {
-                      setState(() {
-                        _animes.clear();
-                        _currentPage = 1;
-                        _hasMore = true;
-                        _isSearchMode = false;
-                      });
-                      await _loadAnimes();
-                    },
-                    child: AnimationLimiter(
-                      child: GridView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(12),
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          childAspectRatio: 3 / 4.8, // Perfect for 3:4 poster + title
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
+                : _animes.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.movie_outlined, size: 64, color: AppTheme.textSecondary),
+                            const SizedBox(height: 16),
+                            const Text('No anime found'),
+                          ],
                         ),
-                        itemCount: _animes.length + (_hasMore && !_isSearchMode ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index >= _animes.length) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(16),
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          }
-
-                          final anime = _animes[index];
-                          
-                          return AnimationConfiguration.staggeredGrid(
-                            position: index,
-                            duration: const Duration(milliseconds: 375),
-                            columnCount: 3,
-                            child: SlideAnimation(
-                              verticalOffset: 50.0,
-                              child: FadeInAnimation(
-                                child: AnimatedPosterCard(
-                                  imageUrl: anime.coverImage,
-                                  title: anime.titleEnglish ?? anime.titleRomaji,
-                                  score: anime.score?.toDouble(),
-                                  heroTag: 'anime_${anime.id}',
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => DetailPage(animeId: anime.id),
-                                      ),
-                                    );
-                                  },
-                                  badge: anime.status == 'RELEASING'
-                                      ? Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red,
-                                            borderRadius: BorderRadius.circular(4),
-                                          ),
-                                          child: const Text(
-                                            'AIRING',
-                                            style: TextStyle(
-                                              fontSize: 8,
-                                              fontWeight: FontWeight.bold,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        )
-                                      : null,
-                                  width: double.infinity,
-                                ),
-                              ),
-                            ),
-                          );
+                      )
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          setState(() {
+                            _animes.clear();
+                            _currentPage = 1;
+                            _hasMore = true;
+                            _isSearchMode = false;
+                          });
+                          await _loadAnimes();
                         },
+                        child: GridView.builder(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.all(12),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            childAspectRatio: 0.55,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                          ),
+                          itemCount: _animes.length + (_hasMore && !_isSearchMode ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index >= _animes.length) {
+                              return const Center(child: CircularProgressIndicator());
+                            }
+
+                            final anime = _animes[index];
+                            return _buildAnimeCard(anime);
+                          },
+                        ),
                       ),
-                    ),
-                  ),
           ),
         ],
       ),
       floatingActionButton: _showScrollToTop
           ? FloatingActionButton(
-              onPressed: _scrollToTop,
+              onPressed: () => _scrollController.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeInOut),
               backgroundColor: AppTheme.accent,
               child: const Icon(Icons.arrow_upward, color: Colors.white),
             )
           : null,
+    );
+  }
+
+  Widget _buildAnimeCard(Anime anime) {
+    return GestureDetector(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => DetailPage(animeId: anime.id))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: anime.coverImage,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => Container(
+                      color: AppTheme.card,
+                      child: const Icon(Icons.broken_image, color: Colors.grey),
+                    ),
+                  ),
+                  if (anime.score != null)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.8),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star, size: 10, color: Colors.amber),
+                            const SizedBox(width: 2),
+                            Text(
+                              (anime.score! / 10).toStringAsFixed(1),
+                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (anime.status == 'RELEASING')
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.red,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text('AIRING', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Colors.white)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Text(
+              anime.titleEnglish ?? anime.titleRomaji,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, height: 1.2),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../api_anillist.dart';
 import '../models/anime.dart';
@@ -160,23 +159,21 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
-  void _playTrailer() {
+  void _playTrailer() async {
     if (_anime?.trailerId != null && _anime?.trailerSite == 'youtube') {
-      final controller = YoutubePlayerController(
-        initialVideoId: _anime!.trailerId!,
-        flags: const YoutubePlayerFlags(
-          autoPlay: true,
-          mute: false,
-          controlsVisibleAtStart: true,
-        ),
-      );
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => _TrailerPlayerPage(controller: controller),
-        ),
-      );
+      final url = Uri.parse('https://www.youtube.com/watch?v=${_anime!.trailerId}');
+      if (await canLaunchUrl(url)) {
+        await launchUrl(url, mode: LaunchMode.externalApplication);
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Cannot open YouTube'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -396,7 +393,7 @@ class _DetailPageState extends State<DetailPage> {
           Expanded(
             child: _buildActionButton(
               Icons.play_circle,
-              _isWatching ? 'Watching' : 'Watch',
+              _isWatching ? 'Watching' : 'Current',
               _isWatching ? Colors.green : AppTheme.textSecondary,
               _toggleWatching,
             ),
@@ -488,8 +485,6 @@ class _DetailPageState extends State<DetailPage> {
         children: [
           _buildCategoryButton('Anime', Icons.movie_outlined),
           _buildCategoryButton('Manga', Icons.book_outlined),
-          _buildCategoryButton('Light Novel', Icons.auto_stories_outlined),
-          _buildCategoryButton('Webpage', Icons.language),
           _buildCategoryButton('Characters', Icons.people_outline),
           _buildCategoryButton('Studio', Icons.business_outlined),
           _buildCategoryButton('Episodes', Icons.list_alt),
@@ -630,7 +625,7 @@ class _DetailPageState extends State<DetailPage> {
                             Icon(Icons.video_library, size: 16, color: Colors.white),
                             SizedBox(width: 6),
                             Text(
-                              'Watch on YouTube',
+                              'Open in YouTube',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -1112,44 +1107,6 @@ class _DetailPageState extends State<DetailPage> {
             );
           }).toList(),
         ],
-      ),
-    );
-  }
-}
-
-class _TrailerPlayerPage extends StatefulWidget {
-  final YoutubePlayerController controller;
-
-  const _TrailerPlayerPage({required this.controller});
-
-  @override
-  State<_TrailerPlayerPage> createState() => _TrailerPlayerPageState();
-}
-
-class _TrailerPlayerPageState extends State<_TrailerPlayerPage> {
-  @override
-  void dispose() {
-    widget.controller.dispose();
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Center(
-        child: YoutubePlayer(
-          controller: widget.controller,
-          showVideoProgressIndicator: true,
-          progressIndicatorColor: AppTheme.accent,
-          onReady: () {
-            SystemChrome.setPreferredOrientations([
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]);
-          },
-        ),
       ),
     );
   }

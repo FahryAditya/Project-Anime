@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'season_detail_page.dart';
 
 class SeasonArchivePage extends StatefulWidget {
   const SeasonArchivePage({super.key});
@@ -20,7 +21,7 @@ class _SeasonArchivePageState extends State<SeasonArchivePage> {
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: 5, // Last 5 years
+        itemCount: 5,
         itemBuilder: (context, yearIndex) {
           final year = _currentYear - yearIndex;
           return _buildYearSection(year);
@@ -95,23 +96,19 @@ class _SeasonArchivePageState extends State<SeasonArchivePage> {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Opening $season $year...'),
-              duration: const Duration(seconds: 1),
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SeasonDetailPage(season: season, year: year),
             ),
           );
-          // TODO: Navigate to season detail page
         },
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: color.withOpacity(0.3),
-              width: 1.5,
-            ),
+            border: Border.all(color: color.withOpacity(0.3), width: 1.5),
           ),
           child: Row(
             children: [
@@ -127,17 +124,10 @@ class _SeasonArchivePageState extends State<SeasonArchivePage> {
               Expanded(
                 child: Text(
                   season,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
-              Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: AppTheme.textSecondary,
-              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: AppTheme.textSecondary),
             ],
           ),
         ),
