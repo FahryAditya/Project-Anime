@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-
-// FIXED: import harus menunjuk ke folder lib/
 import 'theme.dart';
 import 'pages/home_page.dart';
+import 'footer.dart' as footer;
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();   // FIXED: Aman untuk Web & Mobile
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const AnimeApp());
 }
 
@@ -18,7 +17,7 @@ class AnimeApp extends StatelessWidget {
       title: 'Anime App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: const HomePage(),
+      home: const HomePage(), // Ini dari pages/home_page.dart
     );
   }
 }
